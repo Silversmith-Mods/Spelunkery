@@ -32,14 +32,39 @@ public class SpringWaterBlock extends LiquidBlock {
 
     @Override
     public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        var aboveState = level.getBlockState(pos.above());
-        var belowState = level.getBlockState(pos.below());
-        var fluidState = level.getFluidState(pos);
-        if (fluidState.isSource() && (belowState.is(ModTags.SPRING_GEYSER_SOURCE) || (aboveState.is(ModTags.SPRING_GEYSER_BREAKABLE) && !aboveState.isAir()))) {
-            level.setBlockAndUpdate(pos.above(), ModBlocks.SPRING_WATER.get().defaultBlockState());
-            level.setBlockAndUpdate(pos, ModFluids.FLOWING_SPRING_WATER.get().defaultFluidState().createLegacyBlock());
-
+        var abovePos = pos.above();
+        if (level.isOutsideBuildHeight(abovePos)) {
+            return;
         }
+        var fluidState = level.getFluidState(pos);
+        if (!fluidState.isSource()) {
+            return;
+        }
+        var aboveState = level.getBlockState(abovePos);
+        var belowState = level.getBlockState(pos.below());
+        boolean directlyAboveSource = belowState.is(ModTags.SPRING_GEYSER_SOURCE);
+        boolean canBreakAbove = aboveState.is(ModTags.SPRING_GEYSER_BREAKABLE) && !aboveState.isAir();
+        if ((directlyAboveSource && (aboveState.isAir() || canBreakAbove))
+                || (canBreakAbove && hasGeyserSourceBelow(level, pos))) {
+            level.setBlockAndUpdate(abovePos, ModBlocks.SPRING_WATER.get().defaultBlockState());
+            level.setBlockAndUpdate(pos, ModFluids.FLOWING_SPRING_WATER.get().defaultFluidState().createLegacyBlock());
+        }
+    }
+
+    private static boolean hasGeyserSourceBelow(Level level, BlockPos pos) {
+        var checkPos = pos.below().mutable();
+        int minY = level.getMinBuildHeight();
+        while (checkPos.getY() >= minY) {
+            var checkState = level.getBlockState(checkPos);
+            if (checkState.is(ModTags.SPRING_GEYSER_SOURCE)) {
+                return true;
+            }
+            if (!checkState.is(ModBlocks.SPRING_WATER.get()) && !checkState.getFluidState().is(ModTags.SPRING_WATER)) {
+                return false;
+            }
+            checkPos.move(Direction.DOWN);
+        }
+        return false;
     }
 
     public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos fromPos, boolean isMoving) {
